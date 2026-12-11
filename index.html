@@ -502,7 +502,7 @@ const ALIAS={hips:['Hips'],spine:['Spine'],spine1:['Spine1','Chest'],spine2:['Sp
  fi0:['LeftHandMiddle4','LeftHandMiddle1','LeftHandIndex1'],fi1:['RightHandMiddle4','RightHandMiddle1','RightHandIndex1'],ul0:['LeftUpLeg','LeftUpperLeg'],ll0:['LeftLeg','LeftLowerLeg'],f0:['LeftFoot'],ul1:['RightUpLeg','RightUpperLeg'],ll1:['RightLeg','RightLowerLeg'],f1:['RightFoot']};
 const SIDE=[1,-1]; /* index 0 = gauche (x+), 1 = droite (x-) : l’avatar regarde vers +Z */
 const MODELS={},loader=new GLTFLoader();
-function load(fem){const url=fem?'./avatar_femme.glb':'./WOD_MASTER_avatar_walk_squat.glb',k=fem?'f':'h';if(MODELS[k])return MODELS[k];
+function load(fem){const url=fem?'./avatar_femme.glb?v=3':'./WOD_MASTER_avatar_walk_squat.glb',k=fem?'f':'h';if(MODELS[k])return MODELS[k];
  const R=MODELS[k]={ok:false};
  loader.load(url,gl=>{const root=gl.scene;root.traverse(o=>{if(o.isMesh){o.frustumCulled=false;if(o.material){o.material.envMapIntensity=1}}});
   root.scale.setScalar(fem?.95:1);
