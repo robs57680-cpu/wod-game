@@ -530,7 +530,7 @@ function ik2(a,m,e,target,pole){const A=wp(a),B=wp(m),C=wp(e),l1=A.distanceTo(B)
  aim(a,m,A.clone().addScaledVector(dir,a1).addScaledVector(pv,h));aim(m,e,A.clone().addScaledVector(dir,d))}
 const lerpV=(a,b,t)=>a.clone().lerp(b,t);
 /* palm = point de prise dans la main (un peu au-delà du poignet) */
-function palm(R,i){const h=wp(R.b['h'+i]),f=wp(R.b['fa'+i]);return h.add(h.clone().sub(f).normalize().multiplyScalar(.055))}
+function palm(R,i){const h=wp(R.b['h'+i]),f=wp(R.b['fa'+i]);return h.add(h.clone().sub(f).normalize().multiplyScalar(.02))}
 /* o : drop (descente du bassin, m), back (recul, m), lean (bascule du buste, rad), spine, widen, hands(R,shoulders)->[cible G,cible D,pôle G,pôle D], shake */
 function pose(R,o){for(const[b,q,p]of R.rest){b.quaternion.copy(q);b.position.copy(p)}R.root.updateMatrixWorld(true);const b=R.b;
  const hp=wp(b.hips);hp.y-=o.drop||0;hp.z-=o.back||0;b.hips.parent.worldToLocal(hp);b.hips.position.copy(hp);b.hips.updateMatrixWorld(true);
@@ -543,13 +543,13 @@ function idleHands(R,sh){return[0,1].map(i=>rel(sh[i],SIDE[i]*.05,-R.arm*.96,.03
 /* ---------- poses des mouvements à la barre ---------- */
 function poseThruster(R,G){const d=G.d||0,b=G.b||0,lean=.5*d,sp=-.12*d,tl=lean+sp;
  pose(R,{drop:d*.6*R.leg,back:d*.1,lean,spine:sp,widen:.05,shake:G.shakeA,hands:(R,sh)=>{const out=[],pl=[];for(let i=0;i<2;i++){const s=SIDE[i],
-  hang=rel(sh[i],s*.03,-R.arm*.95,.08,tl*.5),rack=rel(sh[i],s*.035,-.015,.17,tl),over=new V(sh[i].x+s*.12,sh[i].y+R.arm*.96,sh[i].z-.02),
-  ph=new V(s*.5,0,-1),pr=new V(s*.25,.2,1),po=new V(s,0,-.15);
+  hang=rel(sh[i],s*.04,-R.arm*.93,.15,tl*.5),rack=rel(sh[i],s*.03,.05,.12,tl),over=new V(sh[i].x+s*.12,sh[i].y+R.arm*.96,sh[i].z-.02),
+  ph=new V(s*.5,0,-1),pr=new V(s*.2,-1,1),po=new V(s,0,-.15);
   out.push(b<=1?lerpV(hang,rack,b):lerpV(rack,over,b-1));pl.push((b<=1?lerpV(ph,pr,b):lerpV(pr,po,b-1)).normalize())}return out.concat(pl)}});
  const p=palm(R,0).add(palm(R,1)).multiplyScalar(.5);bar.position.copy(p);bar.visible=true}
-function poseDeadlift(R,G){const d=G.d||0,lean=1.02*d,sp=-.06*d,tl=lean+sp,barZ=R.ank[0].z+.07,floorY=.225,
+function poseDeadlift(R,G){const d=G.d||0,lean=1.15*d,sp=-.06*d,tl=lean+sp,barZ=R.ank[0].z+.07,floorY=.225,
  standY=R.sh.y-R.arm*.96,handY=L(standY,floorY+.06,d),hipY=handY+R.arm*.97-R.torso*Math.cos(tl),drop=Math.max(0,R.hip.y-hipY),hipZ=barZ+.03-R.torso*Math.sin(tl),back=Math.max(0,R.hip.z-hipZ);
- pose(R,{drop,back,lean,spine:sp,widen:.02,shake:G.shakeA,hands:(R,sh)=>[0,1].map(i=>new V(sh[i].x+SIDE[i]*.03,handY,L(sh[i].z+.04,barZ,Math.min(1,d*1.5)))).concat([new V(.5,0,-1),new V(-.5,0,-1)])});
+ pose(R,{drop,back,lean,spine:sp,widen:.02,shake:G.shakeA,hands:(R,sh)=>[0,1].map(i=>new V(sh[i].x+SIDE[i]*.09,handY,L(sh[i].z+.04,barZ,Math.min(1,d*1.5)))).concat([new V(.5,0,-1),new V(-.5,0,-1)])});
  if((G.g||0)>=.99&&G.stage!==0){const p=palm(R,0).add(palm(R,1)).multiplyScalar(.5);bar.position.copy(p)}else bar.position.set(0,floorY,barZ);bar.visible=true}
 const L=(a,b,t)=>a+(b-a)*t;
 const CLOSE={thruster:poseThruster,deadlift:poseDeadlift};
