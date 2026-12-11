@@ -505,7 +505,7 @@ const MODELS={},loader=new GLTFLoader();
 function load(fem){const url=fem?'./avatar_femme.glb':'./WOD_MASTER_avatar_walk_squat.glb',k=fem?'f':'h';if(MODELS[k])return MODELS[k];
  const R=MODELS[k]={ok:false};
  loader.load(url,gl=>{const root=gl.scene;root.traverse(o=>{if(o.isMesh){o.frustumCulled=false;if(o.material){o.material.envMapIntensity=1}}});
-  const box=new THREE.Box3().setFromObject(root),h=box.max.y-box.min.y;const s=(fem?1.82:1.8)/h;root.scale.setScalar(s);root.position.y=-box.min.y*s;
+  root.scale.setScalar(fem?.95:1);
   const b={};root.traverse(o=>{if(!o.isBone)return;const n=o.name.replace(/^mixamorig[:_]?/,'');for(const a in ALIAS)if(!b[a]&&ALIAS[a].includes(n))b[a]=o});
   for(const a in ALIAS)if(!b[a]){console.warn('os manquant',a,url);R.err=true}
   R.root=root;R.b=b;R.rest=[];root.traverse(o=>{if(o.isBone)R.rest.push([o,o.quaternion.clone(),o.position.clone()])});
