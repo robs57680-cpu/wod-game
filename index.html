@@ -684,7 +684,10 @@ function load(fem){const k=fem?'f':'h',url=(window.WOD_AVATARS&&window.WOD_AVATA
   const wp=o=>o.getWorldPosition(new V());R.ank=[wp(b.f0),wp(b.f1)];R.footQ=[b.f0.getWorldQuaternion(new Q()),b.f1.getWorldQuaternion(new Q())];R.headQ=b.head.getWorldQuaternion(new Q());
   R.leg=wp(b.ul0).distanceTo(wp(b.ll0))+wp(b.ll0).distanceTo(wp(b.f0));R.arm=wp(b.ua0).distanceTo(wp(b.fa0))+wp(b.fa0).distanceTo(wp(b.h0));
   R.hip=wp(b.hips);R.sh=wp(b.ua0);R.torso=R.sh.y-R.hip.y;
-  R.hf=[0,1].map(i=>{const h=wp(b['h'+i]),dw=(b['fi'+i]?wp(b['fi'+i]).sub(h):h.clone().sub(wp(b['fa'+i]))).normalize(),nw=new V(-SIDE[i]*.58,.14,.8);nw.addScaledVector(dw,-nw.dot(dw)).normalize();const iq=b['h'+i].getWorldQuaternion(new Q()).invert();return{d:dw.applyQuaternion(iq),n:nw.applyQuaternion(iq),len:b['fi'+i]?wp(b['fi'+i]).distanceTo(h):.17}});
+  R.hf=[0,1].map(i=>{const h=wp(b['h'+i]),dw=(b['fi'+i]?wp(b['fi'+i]).sub(h):h.clone().sub(wp(b['fa'+i]))).normalize(),sd=i?'Right':'Left',ix=bn[sd+'HandIndex1'],pk=bn[sd+'HandPinky1'];
+   /* normale de la paume lue sur le squelette (index → auriculaire) quand il a des doigts ; sinon estimation */
+   let nw=new V(-SIDE[i]*.58,.14,.8);if(ix&&pk){const tw=wp(ix).sub(wp(pk));const c=new V().crossVectors(dw,tw).multiplyScalar(SIDE[i]);if(c.lengthSq()>1e-8)nw=c}
+   nw.addScaledVector(dw,-nw.dot(dw)).normalize();const iq=b['h'+i].getWorldQuaternion(new Q()).invert();return{d:dw.applyQuaternion(iq),n:nw.applyQuaternion(iq),len:b['fi'+i]?wp(b['fi'+i]).distanceTo(h):.17}});
   /* doigts (si le squelette en a) */
   R.fing=[0,1].map(i=>{const sd=i?'Right':'Left',ch=[];for(const f of['Index','Middle','Ring','Pinky','Thumb']){const c=[1,2,3].map(k=>bn[sd+'Hand'+f+k]).filter(Boolean);if(c.length)ch.push([f,c])}return ch});
   /* points du corps pour l’anti-collision : un sommet sur n, hors bras/avant-bras/mains */
@@ -733,7 +736,7 @@ function poseBody(R,o){resetRest(R);const b=R.b;
   const fq=R.footQ[i].clone();if(f[3])fq.premultiply(new Q().setFromAxisAngle(AX,f[3]));if(o.sumo)fq.premultiply(new Q().setFromAxisAngle(AY,SIDE[i]*.45*o.sumo));setWQ(b['f'+i],fq)}}
 function steadyHead(R,shake){const b=R.b;b.head.getWorldQuaternion(_q);const up=_q.clone().slerp(R.headQ,.65);if(shake)up.premultiply(new Q().setFromAxisAngle(AY,shake));setWQ(b.head,up)}
 const rel=(s,x,y,z,lean)=>new V(x,y,z).applyAxisAngle(AX,lean||0).add(s);
-function idleHands(R,sh){return[0,1].map(i=>rel(sh[i],SIDE[i]*.05,-R.arm*.96,.03))}
+function idleHands(R,sh){return[0,1].map(i=>rel(sh[i],SIDE[i]*.07,-R.arm*.95,.03))}
 /* ---------- images clés → corps ---------- */
 function bodyOf(R,K){const o={drop:0,back:0,lean:0,spine:0,widen:K.wide||0,sumo:K.sumo||0,handY:0,barZ:Math.max(R.ank[0].z+.07,R.floorZ!=null?R.floorZ:-9)},rise=K.rise||0,split=K.split||0;
  if(K.t==='pull'){const h=K.h,gx=K.gx||.05,armV=Math.sqrt(Math.max(.01,(R.arm*.97)**2-gx*gx)),floorY=PLATE_R,
@@ -754,7 +757,7 @@ function handsOf(R,K,sh,bK,tl){const P=[],PL=[],D=[],N=[];
    case'over':{const gw=K.gw||.13,fr=K.ov||1,up=Math.sqrt(Math.max(.04,(R.arm*.98)**2-gw*gw));p=new V(sh[i].x+s*gw,sh[i].y+(up+.05)*fr,L(sh[i].z+.12,R.ank[0].z+.03,fr));pl=new V(s,0,-.15);d=new V(s*.05,.75,-.65);n=new V(0,.65,.75);break}
    case'back':p=new V(sh[i].x+s*.17,sh[i].y+.05,sh[i].z-.10);pl=new V(s*.4,-1,-.5);d=new V(0,.6,-.8);n=new V(0,.8,.6);break;
    case'chin':{const gw=K.gw!=null?K.gw:-.02;p=new V(sh[i].x+s*gw,sh[i].y-.04,sh[i].z+.14);pl=new V(s,.15,-.15);d=new V(0,-1,.15);n=new V(0,-.15,-1);break}
-   default:p=rel(sh[i],s*.05,-R.arm*.96,.03);pl=new V(s*.3,0,-1);d=new V(0,-1,0);n=new V(-s,0,0)}
+   default:p=rel(sh[i],s*.07,-R.arm*.95,.03);pl=new V(s*.3,0,-1);d=new V(0,-1,0);n=new V(-s,0,0)}
   P.push(p);PL.push(pl.normalize());D.push(d);N.push(n)}
  return{P,PL,D,N}}
 /* ---------- anti-collision : repousse la barre hors du corps (devant, ou derrière pour la barre sur le dos) ---------- */
@@ -793,7 +796,7 @@ function poseBB(R,G){floorZ(R);const kf=KF(),A=kf[G.kA]||kf.stand,B=kf[G.kB]||A,
 function armsBB(R,P,PL,D,N,gripA){const b=R.b;
  for(let i=0;i<2;i++){ik2(b['ua'+i],b['fa'+i],b['h'+i],P[i],PL[i]);const[dW,nW]=frame(D[i],N[i]);orientHand(R,i,dW,nW);
   if(gripA>.01)for(let it=0;it<2;it++){const off=grip(R,i).sub(wp(b['h'+i]));ik2(b['ua'+i],b['fa'+i],b['h'+i],P[i].clone().sub(off).lerp(P[i],1-gripA),PL[i]);orientHand(R,i,dW,nW)}
-  curl(R,i,gripA,dW,nW)}}
+  curl(R,i,L(.3,1,gripA),dW,nW)}}
 /* ---------- course procédurale (avatar sans clip de course) ---------- */
 function runPose(R,ph){poseBody(R,{drop:-.015-.035*Math.abs(Math.sin(ph)),lean:.14});const b=R.b,sh=[wp(b.ua0),wp(b.ua1)];
  for(let i=0;i<2;i++){const s=Math.sin(ph+(i?Math.PI:0));
@@ -814,7 +817,7 @@ window.WOD3D={ready:false,error:false,
   if(t<.5){ /* vue du dessus */
    canvas.style.opacity=String(Math.max(0,1-2*t));bar.visible=false;
    holder.position.set(0,0,0);holder.rotation.set(0,0,0);holder.scale.setScalar(1);holder.updateMatrixWorld(true);
-   if(G.moving){if(R.mixer){resetRest(R);R.run.timeScale=R.runRate;R.mixer.update(dt)}else{R.ph+=dt*10.5;runPose(R,R.ph)}}else{poseBody(R,{});const sh=[wp(R.b.ua0),wp(R.b.ua1)],hd=idleHands(R,sh);for(let i=0;i<2;i++)ik2(R.b['ua'+i],R.b['fa'+i],R.b['h'+i],hd[i],new V(SIDE[i]*.3,0,-1));steadyHead(R,0)}
+   if(G.moving){if(R.mixer){resetRest(R);R.run.timeScale=R.runRate;R.mixer.update(dt)}else{R.ph+=dt*10.5;runPose(R,R.ph)}}else{poseBody(R,{});const sh=[wp(R.b.ua0),wp(R.b.ua1)],hd=idleHands(R,sh);for(let i=0;i<2;i++){ik2(R.b['ua'+i],R.b['fa'+i],R.b['h'+i],hd[i],new V(SIDE[i]*.3,0,-1));const[dW,nW]=frame(new V(0,-1,0),new V(-SIDE[i],0,0));orientHand(R,i,dW,nW);curl(R,i,.3,dW,nW)}steadyHead(R,0)}
    const z=1+1.2*t,k=G.S*z/(1.78*Math.cos(AL));
    ray.setFromCamera(new THREE.Vector2(G.fx/w*2-1,-(G.fy/h*2-1)),topCamera);const hit=new V();ray.ray.intersectPlane(ground,hit);
    holder.position.copy(hit);holder.rotation.set(0,Math.PI-(G.face||0),0);holder.scale.setScalar(k);shadow.visible=true;
