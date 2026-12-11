@@ -2,32 +2,38 @@
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>WOD MASTER</title>
+<meta name="claude:search" content="Mini-jeu mobile de CrossFit : on déplace un athlète 3D dans une salle vue du dessus puis on enchaîne les gestes à la barre avec des boutons, en évitant les NO REP. Haltérophilie (clean, snatch, jerk), squats, deadlift, thruster, chrono, coins et records.">
 <!--
 =====================================================================================
-WOD MASTER — NOTE DE PASSATION (v4 : salle photo unique + avatar 3D) — à renvoyer avec le cahier des charges
+WOD MASTER — NOTE DE PASSATION (v5 : haltérophilie + Mike 3D) — à renvoyer avec le cahier des charges
 =====================================================================================
-FICHIERS : index.html + avatar_femme.glb (skins féminins) + WOD_MASTER_avatar_walk_squat.glb (skins masculins).
+FICHIERS : index.html + mike.glb (skins masculins : Mike tatoué, Meshy + Mixamo, 52 os avec doigts, clip Victory)
+           + avatar_femme.glb (skins féminins). WOD_MASTER_avatar_walk_squat.glb n’est plus utilisé.
            three.js 0.160 chargé depuis cdn.jsdelivr.net (importmap). Sans réseau ou sans WebGL : tout reste en 2D.
            Données en localStorage (clés wm_*). Déploiement : GitHub Pages (dépôt wod-game, branche main, racine).
 
-FAIT (v4)
- - Vue du dessus = une seule salle (image intégrée GYM, 1000x1094) qui suit le joueur. P = position des pieds en
-   fractions de l’image. ZONES (fractions de l’image) : bar (barre au sol), rig (anneaux/BARRE), mat (TAPIS),
-   lane (DÉPLACEMENT, marquage dessiné), wall (MUR, réservé). Mauvaise zone = message, pas de NO REP.
- - Avatar 3D en vue du dessus (caméra orthographique en pixels, inclinée à 50°), course pendant les déplacements,
-   anneau blanc + flèche de direction dessinés en 2D.
- - Vue rapprochée : fond photo intégré (BARBG). Thruster et Deadlift = avatar 3D posé à chaque image depuis l’état
-   du jeu (X.d, X.b, X.g, X.stage) par cinématique inverse (jambes + bras), barre olympique 3D dans les mains,
-   tête qui fait « non » au NO REP. Les autres mouvements restent en 2D (rigF / rigS).
- - Pont 2D → 3D : window.WOD_GAME_STATE (pieds à l’écran, taille, zoom caméra, mouvement, état X, skin féminin…).
- - 7 défis, 3 WODS, défi du jour, anti-farm, NO REP (3 max), Coins, records, historique, Shop (inchangés).
+FAIT (v5)
+ - 16 mouvements à la barre sur un moteur commun (BB_MOVES / bbMove) : Deadlift, Sumo Deadlift High Pull, Front Squat,
+   Back Squat, Overhead Squat, Thruster, Strict Press, Push Press, Push Jerk, Split Jerk, Power Clean, Squat Clean,
+   Hang Power Clean, Power Snatch, Squat Snatch, Clean & Jerk. WODS « WOD Haltéro » et « Mini Grace » ajoutés.
+ - Chaque étape propose le bon geste ET des gestes plausibles mais faux (ex. Thruster : après l’épaulé, « REDESCENDRE
+   LA BARRE » → NO REP). Gestes à maintenir : relâcher trop tôt = NO REP (sous 15 % : simple retour, sans faute).
+ - Images clés BB_KF partagées 2D/3D (sol, genoux, hanches, extension, tirage haut, rack, dip, réceptions power/squat,
+   au-dessus de la tête, fente, dos…). Le module 3D interpole kA → kB (X.t) et pose : bassin/buste, jambes en IK, pieds
+   (pointes, fente, sumo), bras en IK, poignets orientés, doigts fermés sur la barre.
+ - Anti-collision : la barre est repoussée hors du corps (≈ 3500 sommets déformés, bras/mains exclus) puis hors du haut
+   des bras. Test automatique : 77 transitions × 11 instants, pénétration mesurée = 0 (Mike et avatar féminin).
+ - Victoire : clip Victory joué en fin de défi réussi à la barre. Course procédurale en vue du dessus si pas de clip.
+ - Vue du dessus, 7 → 21 défis, NO REP (3 max), Coins, records, historique, Shop : inchangés.
 
-POUR AJOUTER UN MOUVEMENT : entrée dans MOVES (voir v3) ; pour le passer en 3D, ajouter une fonction de pose dans
- CLOSE (module 3D, voir poseThruster / poseDeadlift : pose(R,{drop,back,lean,spine,widen,hands})).
+POUR AJOUTER UN MOUVEMENT À LA BARRE : bbMove('id',{name,plural,start,steps:[…]}) — voir le commentaire du moteur.
+ Option = [libellé, 'u'|'d', T(image, durée, {next, rep, ret, via, f})] ou Hd(image, vitesse, message si relâché tôt, {…}).
+ Une nouvelle position = une entrée dans BB_KF (pull : h, gx… ; body : sq, rise, split, wide, bar, gw, ov).
+ Test : WOD3D.probe(fem, kA, kB, t) pose l’avatar et renvoie la pénétration de la barre (corps et bras).
 
 RESTE À FAIRE
  - Passer en 3D les mouvements au poids de corps et à la barre de traction ; couleurs des skins sur l’avatar 3D.
- - Embarquer three.js dans l’appli (hors ligne) ; sons réels ; classement hebdomadaire (serveur) ; mode expert.
+ - Avatar féminin anime (Blondie) au même format que Mike ; embarquer three.js dans l’appli (hors ligne) ; sons réels.
 =====================================================================================
 -->
 <style>
@@ -139,40 +145,6 @@ function rep(next){reps++;beep(700,.15);ui();if(reps>=N){X.stage=-1;end(true);re
 /* ================= MOUVEMENTS ================= */
 const SH=(hip,lean)=>hip+.31*(1-.4*lean);
 const MOVES={
-/* ---------- THRUSTER ---------- */
-thruster:{plural:'Thrusters',name:'Thruster',reps:5,sub:'avec une barre.',zone:'bar',room:'gym',view:'front',tiers:[20,30,45,60],diff:1,
- btns:[['ÉPAULER','u'],['SQUAT','d'],['DÉVELOPPER','u']],hold:[0,1,1],
- init(){return{stage:0,d:0,b:0,bp:0,z:0}},
- avail(){const s=X.stage;return[s===0,s===1,s===2||s===3]},
- prog(){return[0,X.stage===1?X.d:0,X.stage===3?X.bp:0]},
- hot(i){const a=this.avail()[i];if(i===0)return a;if(i===1)return a&&held[1];return a&&(held[2]||X.d<=.3)},
- dn(i){
-  if(i===0&&X.stage===0){X.stage=-1;beep(520,.1);tw(X,'d',.3,.2,()=>tw(X,'d',0,.25));tw(X,'b',1,.5,()=>X.stage=1)}
-  if(i===2&&X.stage===2){if(X.d>.3){nore('Termine l’extension des jambes avant de pousser la barre au-dessus de ta tête.');return}X.stage=3;X.bp=0;X.d=0}},
- up(i){
-  if(i===1&&X.stage===1){if(X.d<.15){tw(X,'d',0,.2);return}if(X.d<.85)nore('Attention, tes hanches doivent descendre sous le niveau des genoux.');else X.stage=2}
-  if(i===2&&X.stage===3&&X.bp<1)nore('Termine le mouvement avec les bras complètement tendus au-dessus de la tête.')},
- tick(dt){
-  if(X.stage===1&&held[1])X.d=Math.min(1,X.d+dt*1.5);
-  if(X.stage===2)X.d=Math.max(0,X.d-dt*1.6);
-  if(X.stage===3&&held[2]){X.bp+=dt/.45;X.b=1+Math.min(1,X.bp);if(X.bp>=1){X.stage=-1;rep(()=>tw(X,'b',1,.4,()=>X.stage=1))}}},
- rst(){tw(X,'d',0,.5);tw(X,'b',1,.5,()=>X.stage=1)},
- draw(){const S=Math.min(H*.56,W*.72),hip=.54-.27*X.d,lean=.1*X.d,sh=SH(hip,lean),b=X.b,hr=b<=1?L(-.41,.02,b):L(.02,.42,b-1);
-  rigF(W/2,H*.8,S,{hip,lean,fx:.11+.05*X.d,hx:.19,hy:sh+hr,load:'bb',eh:[.2,-1]})}},
-/* ---------- DEADLIFT ---------- */
-deadlift:{plural:'Deadlifts',name:'Deadlift',reps:5,sub:'avec une barre.',zone:'bar',room:'gym',view:'front',tiers:[20,30,45,60],diff:.8,
- btns:[['SE PLACER','d'],['TIRER','u'],['DÉPOSER','d']],hold:[0,1,0],
- init(){return{stage:0,d:0,g:0,z:0}},
- avail(){const s=X.stage;return[s===0,s===1,s===2]},
- prog(){return[0,X.stage===1?1-X.d:0,0]},
- dn(i){
-  if(i===0&&X.stage===0){X.stage=-1;beep(420,.1);tw(X,'d',1,.5,()=>tw(X,'g',1,.2,()=>X.stage=1))}
-  if(i===2&&X.stage===2){X.stage=-1;tw(X,'d',1,.55,()=>X.stage=1)}},
- up(i){if(i===1&&X.stage===1&&X.d>.02&&X.d<.94)nore('Extension incomplète : termine avec les hanches et les genoux complètement verrouillés.')},
- tick(dt){if(X.stage===1&&held[1]){X.d=Math.max(0,X.d-dt*1.25);if(X.d<=0){X.d=0;X.stage=2;reps++;beep(700,.15);ui();if(reps>=N){X.stage=-1;end(true)}}}},
- rst(){tw(X,'d',1,.45,()=>X.stage=1)},
- draw(){const S=Math.min(H*.56,W*.72),d=X.d,hip=.54-.24*d,sh=SH(hip,d),bar=L(.44,.17,d),hy=X.g<1?L(sh-.41,.17,X.g):bar,by=X.stage===0?.17:hy;
-  rigF(W/2,H*.8,S,{hip,lean:d,fx:.1+.07*d,hx:.2,hy,by,load:'bb',eh:[.5,-.4]})}},
 /* ---------- BURPEE (profil) ---------- */
 burpee:{plural:'Burpees',name:'Burpee',reps:5,sub:'au poids de corps.',zone:'mat',room:'free',view:'side',tiers:[30,45,65,90],diff:1,
  btns:[['DESCENDRE','d'],['POMPE','d'],['SAUTER','u']],hold:[0,1,0],
@@ -242,12 +214,204 @@ situp:{plural:'Sit-ups',name:'Sit-up',reps:8,sub:'mains aux pieds.',zone:'mat',r
  rst(){tw(X,'pos',1,.4,()=>X.stage=1)},
  draw(){rigS(W*.5,H*.84,Math.min(H*.5,W*.66),kfPose(SU,X.pos))}}
 };
-MOVES.thruster.id='thruster';MOVES.deadlift.id='deadlift';MOVES.burpee.id='burpee';MOVES.pullup.id='pullup';MOVES.lunge.id='lunge';MOVES.pushup.id='pushup';MOVES.situp.id='situp';
+for(const k in MOVES)MOVES[k].id=k;
+/* ================= MOUVEMENTS À LA BARRE (moteur commun) =================
+   Chaque mouvement = une suite d’ÉTAPES. Une étape propose jusqu’à 3 boutons : le bon geste et des gestes plausibles
+   mais faux (faute = NO REP avec explication). Les positions du corps sont des IMAGES CLÉS (BB_KF) partagées avec le
+   module 3D : X.kA → X.kB, avancement X.t (0..1). Le module 3D pose l’avatar à chaque image depuis ces trois valeurs.
+   Option d’un bouton : [libellé, icône 'u'|'d', spec]
+     spec.to   image clé visée            spec.d    durée (s) d’un geste en un appui
+     spec.hold vitesse (1/s) d’un geste à maintenir (relâcher trop tôt = spec.early → NO REP ; < 15 % = retour sans faute)
+     spec.via  image clé intermédiaire (durée spec.vd)       spec.f  faute : le geste est joué puis NO REP
+     spec.rep  compte la répétition       spec.ret [image, durée] après la répétition      spec.next étape suivante */
+const BB_KF=window.BB_KF={
+ /* debout derrière la barre posée au sol (mains libres) */
+ stand:{t:'body',bar:'none',f2:[.54,0,.44,.2,1]},
+ standS:{t:'body',bar:'none',wide:.2,f2:[.54,0,.44,.2,1]},
+ /* tirages : mains sous les épaules, barre devant les tibias / cuisses (h = hauteur 0 sol → 1 debout) */
+ floor:{t:'pull',h:0,gx:.05,bar:'hang',f2:[.3,1,.17,.2]},
+ floorW:{t:'pull',h:0,gx:.3,bar:'hang',f2:[.28,1,.17,.36]},
+ floorS:{t:'pull',h:0,gx:-.07,up:.55,wide:.2,sumo:1,bar:'hang',f2:[.28,.6,.17,.12]},
+ knee:{t:'pull',h:.6,gx:.05,bar:'hang',f2:[.44,.5,.3,.2]},
+ kneeW:{t:'pull',h:.6,gx:.3,bar:'hang',f2:[.44,.5,.3,.36]},
+ hip:{t:'pull',h:1,gx:.05,bar:'hang',f2:[.54,0,.44,.2]},
+ hipW:{t:'pull',h:1,gx:.3,bar:'hang',f2:[.54,0,.44,.36]},
+ hipS:{t:'pull',h:1,gx:-.07,wide:.2,sumo:1,bar:'hang',f2:[.54,0,.44,.12]},
+ ext:{t:'pull',h:1,gx:.05,rise:1,lb:-.14,hy:.05,bar:'hang',f2:[.6,-.1,.5,.2]},
+ extW:{t:'pull',h:1,gx:.3,rise:1,lb:-.14,hy:.05,bar:'hang',f2:[.6,-.1,.5,.36]},
+ /* barre haute devant la poitrine, coudes hauts (tirage menton, passage sous la barre) */
+ hipull:{t:'body',rise:.5,gw:-.02,bar:'chin',f2:[.57,0,.83,.14]},
+ hipullW:{t:'body',rise:.5,gw:.24,bar:'chin',f2:[.57,0,.83,.34]},
+ chinS:{t:'body',rise:.3,gw:-.07,wide:.2,bar:'chin',f2:[.55,0,.83,.1]},
+ /* rack avant */
+ rack:{t:'body',bar:'rack',f2:[.54,0,.87,.19]},
+ rackDip:{t:'body',sq:.2,bar:'rack',f2:[.48,.05,.82,.19]},
+ rackPC:{t:'body',sq:.42,wide:.07,bar:'rack',f2:[.42,.1,.76,.19]},
+ rackSq:{t:'body',sq:1,wide:.05,ln:.42,bar:'rack',f2:[.27,.12,.6,.19]},
+ /* bras tendus au-dessus de la tête (ov = fraction du trajet : barre au front pendant la poussée) */
+ pushHi:{t:'body',rise:1,ov:.42,bar:'over',f2:[.6,0,1.02,.19]},
+ over:{t:'body',bar:'over',f2:[.54,0,1.27,.19]},
+ overDip:{t:'body',sq:.3,bar:'over',f2:[.46,.05,1.19,.19]},
+ overSplit:{t:'body',split:1,bar:'over',f2:[.42,0,1.15,.19]},
+ overW:{t:'body',gw:.36,bar:'over',f2:[.54,0,1.2,.36]},
+ overWPC:{t:'body',sq:.42,wide:.08,gw:.36,bar:'over',f2:[.42,.1,1.08,.36]},
+ overWSq:{t:'body',sq:1,wide:.08,ln:.22,gw:.36,bar:'over',f2:[.27,.05,.93,.36]},
+ /* barre sur le haut du dos */
+ back:{t:'body',bar:'back',f2:[.54,0,.86,.26]},
+ backSq:{t:'body',sq:1,ln:.72,wide:.05,bar:'back',f2:[.27,.3,.6,.26]}};
+const BB=window.BB_MOVES={};
+const T=(to,d,o)=>Object.assign({to,d},o||{}),Hd=(to,rate,early,o)=>Object.assign({to,hold:rate,early},o||{});
+const NR={
+ rack:'La barre doit rester en position de rack pendant toute la série.',
+ depth:'Attention, tes hanches doivent descendre sous le niveau des genoux.',
+ lock:'Termine le mouvement avec les bras complètement tendus au-dessus de la tête.',
+ stand:'Termine debout, hanches et genoux complètement verrouillés.',
+ ext:'Termine l’extension complète : hanches, genoux et chevilles.',
+ floor:'La barre doit revenir au sol à chaque répétition.',
+ power:'Power : réception au-dessus de la parallèle, hanches plus hautes que les genoux.',
+ squat:'Réception en squat complet : les hanches passent sous les genoux.',
+ press:'Pas de développé pour finir : les bras se verrouillent d’un coup sous la barre.',
+ strict:'Strict press : pas d’aide des jambes, les genoux restent tendus.',
+ dip2:'Push press : pas de deuxième flexion des jambes sous la barre (ce serait un push jerk).',
+ split:'Push jerk : les pieds restent parallèles, pas de fente.',
+ feet:'Ramène les pieds alignés sous la barre avant de la redescendre.',
+ down:'Termine debout, bras verrouillés, avant de redescendre la barre.',
+ hang:'Hang : départ au-dessus des genoux, la barre ne touche pas le sol.',
+ arms:'Ne tire pas avec les bras : pousse d’abord avec les jambes jusqu’à l’extension complète.'};
+/* blocs réutilisés */
+const S_SETUP=(f)=>[null,['SE PLACER','d',T(f,.6,{next:1})],null];
+function bbMove(id,def){
+ const m=Object.assign({id,zone:'bar',room:'gym',view:'front',bb:1,reps:5,sub:'avec une barre.',diff:1,tiers:[25,40,60,80],loop:1},def);
+ const stp=()=>def.steps[X.step]||def.steps[0],sp=i=>{const o=stp()[i];return o&&o[2]};
+ Object.defineProperty(m,'btns',{get(){return X&&X.step!=null?stp().map(o=>o?[o[0],o[1]]:null):[null,null,null]}});
+ m.hold=[0,0,0];
+ m.init=()=>{m._ls=-1;return{stage:0,step:0,kA:def.start,kB:def.start,t:1,p:0,z:0,cur:-1}};
+ m.avail=()=>[0,1,2].map(i=>X.stage===0&&!!stp()[i]);
+ m.prog=()=>[0,1,2].map(i=>X.cur===i?X.p:0);
+ m.hot=i=>{const o=sp(i);return X.stage===0&&!!o||(X.stage===2&&X.cur===i)};
+ const cur=()=>X.t<.5?X.kA:X.kB;
+ const go=(to,d,cb)=>{X.kA=cur();X.kB=to;X.t=0;tw(X,'t',1,d,cb)};
+ const done=s=>{
+  if(s.f){X.stage=0;nore(s.f);return}
+  const fin=()=>{X.step=s.next!=null?s.next:m.loop;X.stage=0},back=()=>s.ret?go(s.ret[0],s.ret[1],fin):fin();
+  if(s.rep)rep(back);else back()};
+ m.dn=i=>{const s=sp(i);if(!s||X.stage!==0)return;beep(s.f?380:480,.08);
+  if(s.hold){X.stage=2;X.cur=i;X.p=0;X.kA=cur();X.kB=s.to;X.t=0;return}
+  X.stage=-1;
+  if(!s.to){done(s);return}
+  if(s.via)go(s.via,s.vd||.25,()=>go(s.to,s.d,()=>done(s)));else go(s.to,s.d,()=>done(s))};
+ m.up=i=>{if(X.stage!==2||X.cur!==i)return;const s=sp(i);if(X.p>=1)return;X.cur=-1;
+  if(X.p<.15){X.stage=-1;tw(X,'t',0,.2,()=>{X.kB=X.kA;X.t=1;X.stage=0});return}
+  X.stage=0;nore(s.early)};
+ m.tick=dt=>{if(X.stage===2&&X.cur>=0&&held[X.cur]){const s=sp(X.cur);X.p=Math.min(1,X.p+dt*s.hold);X.t=X.p;
+  if(X.p>=1){X.stage=-1;X.cur=-1;if(s.then)go(s.then[0],s.then[1],()=>done(s));else done(s)}}};
+ m.rst=()=>{X.cur=-1;X.p=0;go(def.reset||def.start,.55,()=>{X.step=def.resetStep!=null?def.resetStep:m.loop;X.stage=0})};
+ m.draw=()=>{const a=BB_KF[X.kA].f2,b=BB_KF[X.kB].f2,t=X.t,f=a.map((v,k)=>L(v,b[k]||0,t)),S=Math.min(H*.56,W*.72),floorBar=BB_KF[X.kA].bar==='none'||BB_KF[X.kB].bar==='none';
+  rigF(W/2,H*.8,S,{hip:f[0],lean:cl(f[1],0,1),fx:.11+.06*cl(f[1],0,1),hx:f[3],hy:floorBar?.44:f[2],by:floorBar?.17:f[2],load:'bb',eh:f[2]>.7?[.3,-1]:[.5,-.4]})};
+ m.def=def;BB[id]=m;MOVES[id]=m;return m}
+
+/* ---------- DEADLIFT ---------- */
+bbMove('deadlift',{plural:'Deadlifts',name:'Deadlift',diff:.8,tiers:[20,30,45,60],start:'stand',
+ steps:[S_SETUP('floor'),
+  [['TIRER','u',Hd('hip',1.25,'Extension incomplète : termine avec les hanches et les genoux complètement verrouillés.',{rep:1,next:2})],null,['ARRACHER AUX BRAS','u',T('hipull',.35,{f:NR.arms})]],
+  [['DÉPOSER','d',T('floor',.6,{next:1})],null,['RELANCER DES GENOUX','d',T('knee',.45,{f:NR.floor})]]],
+ reset:'floor'});
+/* ---------- SUMO DEADLIFT HIGH PULL ---------- */
+bbMove('sdhp',{plural:'Sumo Deadlift High Pulls',name:'Sumo Deadlift High Pull',sub:'pieds écartés, prise serrée.',start:'standS',
+ steps:[[null,['SE PLACER','d',T('floorS',.6,{next:1})],null],
+  [['TIRER','u',Hd('chinS',1.3,'Coudes plus hauts que la barre : la barre monte jusque sous le menton.',{rep:1,next:2})],null,null],
+  [null,['REDESCENDRE','d',T('floorS',.6,{next:1,via:'hipS',vd:.3})],['LÂCHER AUX HANCHES','d',T('hipS',.3,{f:NR.floor})]]],
+ reset:'floorS'});
+/* ---------- FRONT SQUAT ---------- */
+bbMove('front_squat',{plural:'Front Squats',name:'Front Squat',start:'hip',loop:1,
+ steps:[[['ÉPAULER','u',T('rackPC',.3,{via:'hipull',vd:.25,next:1,ret:['rack',.3]})],null,null],
+  [['REPOSER LA BARRE','d',T('hip',.4,{f:NR.rack})],['DESCENDRE','d',Hd('rackSq',1.4,NR.depth,{next:2})],null],
+  [null,['SE RELEVER','u',Hd('rack',1.3,NR.stand,{rep:1,next:1})],['DÉVELOPPER','u',T('pushHi',.3,{f:'Front squat : la barre reste en rack, on se relève sans pousser.'})]]],
+ reset:'rack'});
+/* ---------- BACK SQUAT ---------- */
+bbMove('back_squat',{plural:'Back Squats',name:'Back Squat',sub:'barre sur le dos.',start:'back',loop:0,
+ steps:[[null,['DESCENDRE','d',Hd('backSq',1.3,NR.depth,{next:1})],['POUSSER LA BARRE','u',T(null,0,{f:'Back squat : la barre reste posée sur le haut du dos.'})]],
+  [['SE RELEVER','u',Hd('back',1.2,NR.stand,{rep:1,next:0})],null,null]],
+ reset:'back',resetStep:0});
+/* ---------- OVERHEAD SQUAT ---------- */
+bbMove('ohs',{plural:'Overhead Squats',name:'Overhead Squat',sub:'prise large, bras tendus.',start:'overW',loop:0,diff:1.2,
+ steps:[[['PLIER LES BRAS','d',T(null,0,{f:'Les bras restent verrouillés au-dessus de la tête pendant tout le squat.'})],['DESCENDRE','d',Hd('overWSq',1.1,NR.depth,{next:1})],null],
+  [null,null,['SE RELEVER','u',Hd('overW',1.1,NR.stand,{rep:1,next:0})]]],
+ reset:'overW',resetStep:0});
+/* ---------- THRUSTER ---------- */
+bbMove('thruster',{plural:'Thrusters',name:'Thruster',start:'hip',tiers:[20,30,45,60],
+ steps:[[['ÉPAULER','u',T('rackPC',.3,{via:'hipull',vd:.25,next:1,ret:['rack',.3]})],null,null],
+  [['REDESCENDRE LA BARRE','d',T('hip',.45,{f:'Tu as reposé la barre aux hanches : enchaîne directement le squat puis la poussée.'})],['SQUAT','d',Hd('rackSq',1.5,NR.depth,{next:2})],['DÉVELOPPER','u',T('pushHi',.3,{f:'Thruster : descends d’abord en squat complet avant de pousser la barre.'})]],
+  [null,null,['REMONTER ET POUSSER','u',Hd('over',1.1,NR.lock,{rep:1,next:1,ret:['rack',.45]})]]],
+ reset:'rack'});
+/* ---------- STRICT PRESS ---------- */
+bbMove('strict_press',{plural:'Strict Press',name:'Strict Press',sub:'sans les jambes.',start:'rack',loop:0,
+ steps:[[['PLIER LES JAMBES','d',T('rackDip',.3,{f:NR.strict})],null,['DÉVELOPPER','u',Hd('over',1,NR.lock,{rep:1,next:0,ret:['rack',.5]})]]],
+ reset:'rack',resetStep:0});
+/* ---------- PUSH PRESS ---------- */
+bbMove('push_press',{plural:'Push Press',name:'Push Press',start:'rack',loop:0,
+ steps:[[['DIP','d',T('rackDip',.25,{next:1})],null,['DÉVELOPPER BRAS SEULS','u',T('pushHi',.35,{f:'Push press : flexion puis extension des jambes pour lancer la barre.'})]],
+  [null,['POUSSER','u',T('pushHi',.25,{next:2})],null],
+  [['RE-FLÉCHIR SOUS LA BARRE','d',T('overDip',.25,{f:NR.dip2})],null,['VERROUILLER','u',T('over',.25,{rep:1,next:0,ret:['rack',.5]})]]],
+ reset:'rack',resetStep:0});
+/* ---------- PUSH JERK ---------- */
+bbMove('push_jerk',{plural:'Push Jerks',name:'Push Jerk',start:'rack',loop:0,diff:1.1,
+ steps:[[null,['DIP','d',T('rackDip',.25,{next:1})],null],
+  [null,['POUSSER','u',T('pushHi',.25,{next:2})],null],
+  [['FENTE','d',T('overSplit',.3,{f:NR.split})],null,['PASSER SOUS LA BARRE','d',T('overDip',.22,{next:3})]],
+  [['REDESCENDRE LA BARRE','d',T('rackDip',.35,{f:NR.down})],['SE RELEVER','u',T('over',.35,{rep:1,next:0,ret:['rack',.5]})],null]],
+ reset:'rack',resetStep:0});
+/* ---------- SPLIT JERK ---------- */
+bbMove('split_jerk',{plural:'Split Jerks',name:'Split Jerk',start:'rack',loop:0,diff:1.2,
+ steps:[[null,['DIP','d',T('rackDip',.25,{next:1})],null],
+  [null,['POUSSER','u',T('pushHi',.25,{next:2})],null],
+  [['FENTE','d',T('overSplit',.3,{next:3})],null,['PIEDS PARALLÈLES','d',T('overDip',.22,{f:'Split jerk : réception en fente, un pied devant, un pied derrière.'})]],
+  [['REDESCENDRE LA BARRE','d',T('rackDip',.4,{f:NR.feet})],null,['RAMENER LES PIEDS','u',T('over',.45,{rep:1,next:0,ret:['rack',.5]})]]],
+ reset:'rack',resetStep:0});
+/* ---------- CLEANS ---------- */
+const clean=(id,name,plural,catchK,badK,badMsg,hang,o)=>bbMove(id,Object.assign({plural,name,start:hang?'hip':'stand',diff:1.2,
+ steps:[hang?[null,['DESCENDRE AUX GENOUX','d',T('knee',.45,{next:1})],['POSER AU SOL','d',T('floor',.55,{f:NR.hang})]]:S_SETUP('floor'),
+  hang?[['TIRER BRAS FLÉCHIS','u',T('hipull',.3,{f:NR.arms})],null,['EXTENSION','u',T('ext',.28,{next:2})]]
+      :[['TIRER','u',Hd('ext',1.6,NR.ext,{next:2})],null,['ARRACHER AUX BRAS','u',T('hipull',.35,{f:NR.arms})]],
+  [['RECEVOIR EN SQUAT','d',T('rackSq',.3,{via:'hipull',vd:.2,next:3,f:catchK==='rackSq'?null:NR.power})],
+   ['RECEVOIR EN POWER','d',T('rackPC',.28,{via:'hipull',vd:.2,next:3,f:catchK==='rackPC'?null:NR.squat})],
+   ['FINIR EN DÉVELOPPÉ','u',T('pushHi',.35,{f:'Clean : la barre se reçoit en rack sur les épaules, coudes devant.'})]],
+  [null,['SE RELEVER','u',catchK==='rackSq'?Hd('rack',1.2,NR.stand,{rep:1,next:4}):T('rack',.35,{rep:1,next:4})],['REDESCENDRE LA BARRE','d',T(hang?'hip':'floor',.45,{f:NR.stand})]],
+  [hang?['REDESCENDRE','d',T('hip',.45,{next:0})]:['REDESCENDRE','d',T('floor',.7,{via:'hip',vd:.35,next:1})],null,null]],
+ reset:hang?'hip':'floor',resetStep:hang?0:1},o||{}));
+clean('power_clean','Power Clean','Power Cleans','rackPC');
+clean('squat_clean','Squat Clean','Squat Cleans','rackSq');
+clean('hang_power_clean','Hang Power Clean','Hang Power Cleans','rackPC',0,0,1,{sub:'départ au-dessus des genoux.'});
+/* ---------- SNATCHS ---------- */
+const snatch=(id,name,plural,catchK)=>bbMove(id,{plural,name,sub:'prise large.',start:'stand',diff:1.4,tiers:[30,45,65,90],
+ steps:[S_SETUP('floorW'),
+  [['TIRER','u',Hd('extW',1.6,NR.ext,{next:2})],['ARRACHER AUX BRAS','u',T('hipullW',.35,{f:NR.arms})],null],
+  [['FINIR EN DÉVELOPPÉ','u',T('hipullW',.3,{f:NR.press})],['RECEVOIR EN POWER','d',T('overWPC',.28,{via:'hipullW',vd:.2,next:3,f:catchK==='overWPC'?null:NR.squat})],['RECEVOIR EN SQUAT','d',T('overWSq',.32,{via:'hipullW',vd:.2,next:3,f:catchK==='overWSq'?null:NR.power})]],
+  [['REDESCENDRE LA BARRE','d',T('hipW',.5,{f:NR.down})],null,['SE RELEVER','u',catchK==='overWSq'?Hd('overW',1,NR.stand,{rep:1,next:4}):T('overW',.35,{rep:1,next:4})]],
+  [null,['REDESCENDRE','d',T('floorW',.8,{via:'hipW',vd:.4,next:1})],null]],
+ reset:'floorW',resetStep:1});
+snatch('power_snatch','Power Snatch','Power Snatchs','overWPC');
+snatch('squat_snatch','Squat Snatch','Squat Snatchs','overWSq');
+/* ---------- CLEAN & JERK ---------- */
+bbMove('clean_jerk',{plural:'Clean & Jerks',name:'Clean & Jerk',reps:3,start:'stand',diff:1.6,tiers:[30,45,65,90],
+ steps:[S_SETUP('floor'),
+  [['TIRER','u',Hd('ext',1.6,NR.ext,{next:2})],null,['ARRACHER AUX BRAS','u',T('hipull',.35,{f:NR.arms})]],
+  [['FINIR EN DÉVELOPPÉ','u',T('pushHi',.35,{f:'Clean : la barre se reçoit en rack sur les épaules, coudes devant.'})],['RECEVOIR EN SQUAT','d',T('rackSq',.3,{via:'hipull',vd:.2,next:3})],null],
+  [['SE RELEVER','u',Hd('rack',1.2,NR.stand,{next:4})],null,null],
+  [null,['DIP','d',T('rackDip',.25,{next:5})],['DÉVELOPPER BRAS SEULS','u',T('pushHi',.35,{f:'Jerk : flexion puis extension des jambes pour lancer la barre.'})]],
+  [['POUSSER','u',T('pushHi',.25,{next:6})],null,null],
+  [null,['FENTE','d',T('overSplit',.3,{next:7})],['RE-DÉVELOPPER','u',T('over',.4,{f:NR.press})]],
+  [['RAMENER LES PIEDS','u',T('over',.45,{rep:1,next:8})],null,['REDESCENDRE LA BARRE','d',T('rackDip',.4,{f:NR.feet})]],
+  [null,['REDESCENDRE','d',T('floor',.9,{via:'rack',vd:.45,next:1})],null]],
+ reset:'floor',resetStep:1});
+
 /* WODS : suite de [id mouvement, répétitions]. La caméra revient en vue du dessus entre deux mouvements. */
 const WODS={
  wod_express:{id:'wod_express',name:'WOD Express',items:[['pullup',3],['pushup',5],['burpee',3]]},
  wod_barre:{id:'wod_barre',name:'WOD Barre',items:[['deadlift',3],['thruster',3],['pullup',3]]},
- wod_core:{id:'wod_core',name:'WOD Core',items:[['situp',6],['lunge',6],['burpee',4]]}};
+ wod_core:{id:'wod_core',name:'WOD Core',items:[['situp',6],['lunge',6],['burpee',4]]},
+ wod_halt:{id:'wod_halt',name:'WOD Haltéro',items:[['power_clean',3],['push_jerk',3],['front_squat',3]]},
+ wod_grace:{id:'wod_grace',name:'Mini Grace',items:[['clean_jerk',5]]}};
 
 /* ================= RIGS D’AVATAR ================= */
 function ik(ax,ay,bx,by,l1,l2,hx,hy){const dx=bx-ax,dy=by-ay,d=Math.hypot(dx,dy)||1e-4;if(d>=l1+l2-1e-3){const t=l1/(l1+l2);return[ax+dx*t,ay+dy*t]}
@@ -388,13 +552,13 @@ function draw(){g.clearRect(0,0,W,H);TC=topCam();const z=1+1.2*cam.t;
 
 /* ================= FLUX DE PARTIE ================= */
 let Q=null,qi=0,wodCur=null;
-function play(id,dl,wod){wodCur=wod||null;Q=wod?wod.items:null;qi=0;M=MOVES[wod?wod.items[0][0]:id];N=wod?wod.items[0][1]:M.reps;isDaily=!!dl;errs=0;reps=0;time=0;P={x:.5,y:.5};face=0;cam.t=0;tws=[];shake=0;msgT=0;held=[0,0,0];X=M.init();jx=jy=0;paused=false;$('#msg').style.display='none';st='move';hov();ui()}
+function play(id,dl,wod){WG.win=false;wodCur=wod||null;Q=wod?wod.items:null;qi=0;M=MOVES[wod?wod.items[0][0]:id];N=wod?wod.items[0][1]:M.reps;isDaily=!!dl;errs=0;reps=0;time=0;P={x:.5,y:.5};face=0;cam.t=0;tws=[];shake=0;msgT=0;held=[0,0,0];X=M.init();jx=jy=0;paused=false;$('#msg').style.display='none';st='move';hov();ui()}
 function act(){if(st!=='move'||paused)return;const z=zoneAt();
  if(z!==M.zone){toast(z?'Ce n’est pas le bon équipement pour cette consigne.':'Rapproche-toi du bon matériel ou de la bonne zone.');return}
  X=M.init();held=[0,0,0];st='zoom';ui();beep(400,.1);tw(cam,'t',1,.9,()=>{st='exec';X=M.init();held=[0,0,0];setBtns();ui()})}
 const ICON={u:'<svg width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 22l12-12 12 12M8 33l12-12 12 12"/></svg>',d:'<svg width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l12 12 12-12M8 19l12 12 12-12"/></svg>'};
 function setBtns(){for(let i=0;i<3;i++){const e=$('#b'+(i+1)),b=M.btns[i];e.classList.toggle('hid',!b);e.innerHTML=b?ICON[b[1]]+b[0]:''}}
-function updBtns(){const av=M.avail(),pr=M.prog?M.prog():[0,0,0];for(let i=0;i<3;i++){const e=$('#b'+(i+1));if(!M.btns[i])continue;e.classList.toggle('on',!!av[i]);const hot=M.hot?M.hot(i):(av[i]&&(M.hold[i]?!!held[i]:true));e.classList.toggle('hot',!!hot);e.style.setProperty('--p',(pr[i]||0)*100)}}
+function updBtns(){if(M.bb&&M._ls!==X.step){M._ls=X.step;setBtns()}const av=M.avail(),pr=M.prog?M.prog():[0,0,0];for(let i=0;i<3;i++){const e=$('#b'+(i+1));if(!M.btns[i])continue;e.classList.toggle('on',!!av[i]);const hot=M.hot?M.hot(i):(av[i]&&(M.hold[i]?!!held[i]:true));e.classList.toggle('hot',!!hot);e.style.setProperty('--p',(pr[i]||0)*100)}}
 function coinsFor(t,tiers,diff){const base=t<tiers[0]?100:t<tiers[1]?75:t<tiers[2]?50:t<tiers[3]?25:10;return Math.max(5,Math.round(base*diff/5)*5)}
 function end(w){if(w&&Q&&qi<Q.length-1){nextMove();return}endGame(w)}
 function nextMove(){st='zoom';held=[0,0,0];ui();toast('Mouvement suivant !');beep(800,.2);
@@ -403,17 +567,17 @@ function wodCoins(){const t=[0,1,2,3].map(i=>Q.reduce((a,q)=>{const m=MOVES[q[0]
 function farmGet(){const f=jget('wm_farm',null);return f&&f.d===today()?f:{d:today(),n:{}}}
 function farmMult(id){return[1,.6,.3][Math.min(2,farmGet().n[id]||0)]}
 function farmHit(id){const f=farmGet();f.n[id]=(f.n[id]||0)+1;ls.set('wm_farm',JSON.stringify(f))}
-function endGame(w){st='end';held=[0,0,0];ui();let h,c=0,nr=false;const id=Q?wodCur.id:M.id;
+function endGame(w){st='end';held=[0,0,0];WG.win=!!(w&&M&&M.bb&&cam.t>.5);ui();let h,c=0,nr=false;const id=Q?wodCur.id:M.id;
  if(w){c=Q?wodCoins():coinsFor(time,M.tiers,M.diff);let bonus='';if(isDaily&&!dailyDone()){c*=2;ls.set('wm_daily',today());bonus=' (défi du jour ×2)'}else{const fm=farmMult(id);if(fm<1){c=Math.max(5,Math.round(c*fm/5)*5);bonus=' (défi déjà rejoué : Coins réduits)'}}farmHit(id);
   coins+=c;ls.set('wm_c',coins);const b=+ls.get('wm_pr_'+id)||0;nr=!b||time<b;if(nr)ls.set('wm_pr_'+id,time);beep(880,.4);
   h='<h1>DÉFI RÉUSSI</h1><p class="big">'+fmt(time)+'</p><p>+'+c+' Coins'+bonus+'<br>'+(nr?'🏆 Nouveau record !':'Record : '+fmt(b))+'<br>NO REP : '+errs+' / 3</p>'}
  else h='<h1 class="r">PARTIE PERDUE</h1><p>3 NO REP — 0 Coin</p>';
  h+='<button data-k="again">REJOUER</button><button class="sec" data-k="menu">MENU</button>';
  hist.unshift({m:id,t:+time.toFixed(1),w:w?1:0,c,e:errs,d:Date.now()});hist=hist.slice(0,30);ls.set('wm_h',JSON.stringify(hist));
- $('#cn').textContent=coins;const wc=wodCur,again=()=>wc?play(null,false,wc):play(id,isDaily&&!dailyDone());setTimeout(()=>ov(h,{again,menu}),700)}
-function menu(){st='menu';M=null;cam.t=0;paused=false;ui();const dm=dailyMove();
+ $('#cn').textContent=coins;const wc=wodCur,again=()=>wc?play(null,false,wc):play(id,isDaily&&!dailyDone());setTimeout(()=>ov(h,{again,menu}),WG.win?2600:700)}
+function menu(){st='menu';WG.win=false;M=null;cam.t=0;paused=false;ui();const dm=dailyMove();
  let h='<h1>WOD MASTER</h1><p class="cl"><i class="co"></i>'+coins+'</p><button class="gold" data-k="daily">DÉFI DU JOUR<br><small>'+dm.reps+' '+dm.plural+(dailyDone()?' · ✓ déjà fait aujourd’hui':' · Coins ×2')+'</small></button><p class="sm">Le chrono démarre dès l’apparition de la consigne. 3 NO REP = partie perdue.</p>';
- for(const id in MOVES){const m=MOVES[id],r=+ls.get('wm_pr_'+id)||0;h+='<button class="mv" data-k="play" data-id="'+id+'"><b>'+m.reps+' '+m.plural+'</b><span>'+(r?'🏆 '+fmt(r):'—')+'</span></button>'}
+ let hd0=0,hd1=0;for(const id in MOVES){const m=MOVES[id],r=+ls.get('wm_pr_'+id)||0;if(!m.bb&&!hd0){hd0=1;h+='<h2>POIDS DU CORPS</h2>'}if(m.bb&&!hd1){hd1=1;h+='<h2>HALTÉROPHILIE & BARRE</h2>'}h+='<button class="mv" data-k="play" data-id="'+id+'"><b>'+m.reps+' '+m.plural+'</b><span>'+(r?'🏆 '+fmt(r):'—')+'</span></button>'}
  h+='<h2>WODS</h2>';for(const id in WODS){const w=WODS[id],r=+ls.get('wm_pr_'+id)||0;h+='<button class="mv" data-k="wod" data-id="'+id+'"><b>'+w.name+'<br><small>'+w.items.map(q=>q[1]+' '+MOVES[q[0]].name).join(' · ')+'</small></b><span>'+(r?'🏆 '+fmt(r):'—')+'</span></button>'}
  h+='<div class=\"row\"><button class=\"sec\" data-k=\"shop\">SHOP</button><button class="sec" data-k="hist">HISTORIQUE</button></div>';
  ov(h,{daily:()=>play(dm.id,true),play:d=>play(d.id),wod:d=>play(null,false,WODS[d.id]),shop,hist:histo})}
@@ -461,21 +625,26 @@ function step(dt){
   if(st==='exec'){M.tick(dt);if(shake>0)shake-=dt;if(msgT){msgT-=dt;if(msgT<=0){msgT=0;$('#msg').style.display='none'}}updBtns()}
   $('#tm').textContent=fmt(time)}
  try{draw();if(window.WOD3D){_wodBridge();window.WOD3D.update(dt)}}catch(e){g=cv.getContext('2d');console.error(e)}}
-const WG=window.WOD_GAME_STATE={};const _wodBridge=()=>{const c=TC||topCam();Object.assign(WG,{x:P.x,y:P.y,fx:c.fx,fy:c.fy,S:c.S,cam:cam.t,move:M&&M.id,face,moving,fem:!!SK.pony,time,shake,d:X.d,b:X.b,g:X.g,stage:X.stage})};menu();requestAnimationFrame(loop);
+const WG=window.WOD_GAME_STATE={};const _wodBridge=()=>{const c=TC||topCam();Object.assign(WG,{x:P.x,y:P.y,fx:c.fx,fy:c.fy,S:c.S,cam:cam.t,move:M&&M.id,face,moving,fem:!!SK.pony,time,shake,d:X.d,b:X.b,g:X.g,stage:X.stage,kA:X.kA,kB:X.kB,t:X.t})};menu();requestAnimationFrame(loop);
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 /* ================= AVATAR 3D (three.js) =================
-   - Vue du dessus : avatar 3D posé sur l’anneau du joueur (caméra orthographique en pixels), course quand il se déplace.
-   - Vue rapprochée à la barre (Thruster, Deadlift) : pose calculée à chaque image depuis l’état du jeu (IK jambes + bras),
-     barre olympique 3D tenue dans les mains. Les autres mouvements restent dessinés en 2D.
-   - Avatars : ./avatar_femme.glb (skins féminins) et ./WOD_MASTER_avatar_walk_squat.glb (skins masculins). */
+   - Vue du dessus : avatar 3D posé sur l’anneau du joueur (caméra orthographique en pixels), course quand il se déplace
+     (clip « Running » s’il existe dans le GLB, sinon course procédurale).
+   - Vue rapprochée à la barre : TOUS les mouvements du moteur BB_MOVES. À chaque image, la pose est interpolée entre deux
+     images clés (BB_KF[kA] → BB_KF[kB], avancement t) : corps (bassin, buste, jambes en IK, pieds), puis mains (IK bras +
+     orientation des poignets + doigts fermés sur la barre). Anti-collision : la barre est repoussée hors du corps en
+     testant ~3500 sommets réellement déformés (bras et mains exclus) dans la tranche de hauteur de la barre.
+   - Avatars : ./mike.glb (skins masculins, Mike tatoué, 52 os avec doigts, clip Victory) et ./avatar_femme.glb.
+   - Victoire : clip « Victory » joué à la fin d’un défi réussi (barre posée au sol). */
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const V=THREE.Vector3,Q=THREE.Quaternion,AX=new V(1,0,0),AY=new V(0,1,0);
+const L=(a,b,t)=>a+(b-a)*t,cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 const canvas=document.getElementById('avatar3d');
 window.WOD3D={ready:false,error:false,handles(){return false},update(){}};
-let renderer;try{renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true})}catch(e){window.WOD3D.error=true;throw e}
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,preserveDrawingBuffer:!!window.WOD_TEST})}catch(e){window.WOD3D.error=true;throw e}
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
 const scene=new THREE.Scene();
 scene.add(new THREE.HemisphereLight(0xfff1e0,0x3a3440,1.5));
@@ -489,10 +658,11 @@ const holder=new THREE.Group();scene.add(holder);
 /* ombre douce au sol */
 const sc=document.createElement('canvas');sc.width=sc.height=128;{const c=sc.getContext('2d'),gr=c.createRadialGradient(64,64,4,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.6)');gr.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=gr;c.fillRect(0,0,128,128)}
 const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.3,.75),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.004;shadow.renderOrder=-1;holder.add(shadow);
-/* barre olympique */
+/* barre olympique 20 kg : 2,20 m, manchons, 2 disques bumper de 45 cm par côté */
+const BAR_R=.0145,PLATE_R=.225;
 function makeBar(){const b=new THREE.Group(),steel=new THREE.MeshStandardMaterial({color:0xc4c8cf,metalness:.92,roughness:.26}),rub=new THREE.MeshStandardMaterial({color:0x111114,metalness:.05,roughness:.72}),hub=new THREE.MeshStandardMaterial({color:0x8b8f98,metalness:.85,roughness:.35});
  const cyl=(r,l,m,x)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,l,28),m);o.rotation.z=Math.PI/2;o.position.x=x;b.add(o);return o};
- cyl(.0145,1.32,steel,0);for(const s of[-1,1]){cyl(.026,.42,steel,s*.87);cyl(.04,.035,steel,s*.672);cyl(.225,.062,rub,s*.725);cyl(.225,.062,rub,s*.792);cyl(.06,.066,hub,s*.725);cyl(.06,.066,hub,s*.792);
+ cyl(BAR_R,1.32,steel,0);for(const s of[-1,1]){cyl(.026,.42,steel,s*.87);cyl(.04,.035,steel,s*.672);cyl(PLATE_R,.062,rub,s*.725);cyl(PLATE_R,.062,rub,s*.792);cyl(.06,.066,hub,s*.725);cyl(.06,.066,hub,s*.792);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(.2,.004,6,40),new THREE.MeshStandardMaterial({color:0x34343a,roughness:.6}));ring.rotation.y=Math.PI/2;ring.position.x=s*.759;b.add(ring)}
  return b}
 const bar=makeBar();bar.visible=false;scene.add(bar);
@@ -501,12 +671,13 @@ const ALIAS={hips:['Hips'],spine:['Spine'],spine1:['Spine1','Chest'],spine2:['Sp
  ua0:['LeftArm','LeftUpperArm'],fa0:['LeftForeArm','LeftLowerArm'],h0:['LeftHand'],ua1:['RightArm','RightUpperArm'],fa1:['RightForeArm','RightLowerArm'],h1:['RightHand'],
  fi0:['LeftHandMiddle4','LeftHandMiddle1','LeftHandIndex1'],fi1:['RightHandMiddle4','RightHandMiddle1','RightHandIndex1'],ul0:['LeftUpLeg','LeftUpperLeg'],ll0:['LeftLeg','LeftLowerLeg'],f0:['LeftFoot'],ul1:['RightUpLeg','RightUpperLeg'],ll1:['RightLeg','RightLowerLeg'],f1:['RightFoot']};
 const SIDE=[1,-1]; /* index 0 = gauche (x+), 1 = droite (x-) : l’avatar regarde vers +Z */
+const bname=n=>n.replace(/^mixamorig[:_]?/,'');
 const MODELS={},loader=new GLTFLoader();
-function load(fem){const url=fem?'./avatar_femme.glb?v=4':'./WOD_MASTER_avatar_walk_squat.glb',k=fem?'f':'h';if(MODELS[k])return MODELS[k];
+function load(fem){const k=fem?'f':'h',url=(window.WOD_AVATARS&&window.WOD_AVATARS[k])||(fem?'./avatar_femme.glb?v=4':'./mike.glb?v=1');if(MODELS[k])return MODELS[k];
  const R=MODELS[k]={ok:false};
  loader.load(url,gl=>{const root=gl.scene;root.traverse(o=>{if(o.isMesh){o.frustumCulled=false;if(o.material){o.material.envMapIntensity=1}}});
-  root.scale.setScalar(fem?.95:1);
-  const b={};root.traverse(o=>{if(!o.isBone)return;const n=o.name.replace(/^mixamorig[:_]?/,'');for(const a in ALIAS)if(!b[a]&&ALIAS[a].includes(n))b[a]=o});
+  root.scale.setScalar(fem?.95:.95);
+  const b={},bn={};root.traverse(o=>{if(!o.isBone)return;const n=bname(o.name);bn[n]=o;for(const a in ALIAS)if(!b[a]&&ALIAS[a].includes(n))b[a]=o});
   for(const a in ALIAS)if(!b[a]&&!/^fi/.test(a)){console.warn('os manquant',a,url);R.err=true}
   R.root=root;R.b=b;R.rest=[];root.traverse(o=>{if(o.isBone)R.rest.push([o,o.quaternion.clone(),o.position.clone()])});
   holder.add(root);root.visible=false;holder.updateMatrixWorld(true);
@@ -514,11 +685,21 @@ function load(fem){const url=fem?'./avatar_femme.glb?v=4':'./WOD_MASTER_avatar_w
   R.leg=wp(b.ul0).distanceTo(wp(b.ll0))+wp(b.ll0).distanceTo(wp(b.f0));R.arm=wp(b.ua0).distanceTo(wp(b.fa0))+wp(b.fa0).distanceTo(wp(b.h0));
   R.hip=wp(b.hips);R.sh=wp(b.ua0);R.torso=R.sh.y-R.hip.y;
   R.hf=[0,1].map(i=>{const h=wp(b['h'+i]),dw=(b['fi'+i]?wp(b['fi'+i]).sub(h):h.clone().sub(wp(b['fa'+i]))).normalize(),nw=new V(-SIDE[i]*.58,.14,.8);nw.addScaledVector(dw,-nw.dot(dw)).normalize();const iq=b['h'+i].getWorldQuaternion(new Q()).invert();return{d:dw.applyQuaternion(iq),n:nw.applyQuaternion(iq),len:b['fi'+i]?wp(b['fi'+i]).distanceTo(h):.17}});
-  /* animation de course : on retire le déplacement horizontal du bassin */
-  const clip=gl.animations.find(c=>/run|walk/i.test(c.name))||gl.animations[0];
-  if(clip){clip.tracks.forEach(t=>{if(/hips\.position$/i.test(t.name.replace(/^mixamorig[:_]?/,''))||t.name===b.hips.name+'.position'){const p=b.hips.position;for(let i=0;i<t.values.length;i+=3){t.values[i]=p.x;t.values[i+2]=p.z}}});
+  /* doigts (si le squelette en a) */
+  R.fing=[0,1].map(i=>{const sd=i?'Right':'Left',ch=[];for(const f of['Index','Middle','Ring','Pinky','Thumb']){const c=[1,2,3].map(k=>bn[sd+'Hand'+f+k]).filter(Boolean);if(c.length)ch.push([f,c])}return ch});
+  /* points du corps pour l’anti-collision : un sommet sur n, hors bras/avant-bras/mains */
+  const sk=[];let tot=0;root.traverse(o=>{if(o.isSkinnedMesh){sk.push(o);tot+=o.geometry.attributes.position.count}});
+  const stride=Math.max(1,Math.floor(tot/3500));R.samp=[];
+  for(const m of sk){const ex=m.skeleton.bones.map(x=>/Arm|Hand/.test(bname(x.name))),si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight;
+   for(let i=0;i<si.count;i+=stride){let best=0,bw=-1;for(let q=0;q<4;q++){const w=sw.getComponent(i,q);if(w>bw){bw=w;best=si.getComponent(i,q)}}if(!ex[best])R.samp.push([m,i])}}
+  R.pts=R.samp.map(()=>new V());
+  R.sampArm=[];for(const m of sk){const ua=m.skeleton.bones.map(x=>/^(Left|Right)Arm$/.test(bname(x.name))),si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight;for(let i=0;i<si.count;i+=stride){let best=0,bw=-1;for(let q=0;q<4;q++){const w=sw.getComponent(i,q);if(w>bw){bw=w;best=si.getComponent(i,q)}}if(ua[best])R.sampArm.push([m,i])}}
+  /* course : clip du GLB si présent (déplacement horizontal du bassin retiré), sinon procédurale */
+  const clip=gl.animations.find(c=>/run|walk/i.test(c.name));
+  if(clip){clip.tracks.forEach(t=>{if(/hips\.position$/i.test(bname(t.name))||t.name===b.hips.name+'.position'){const p=b.hips.position;for(let i=0;i<t.values.length;i+=3){t.values[i]=p.x;t.values[i+2]=p.z}}});
    R.mixer=new THREE.AnimationMixer(root);R.run=R.mixer.clipAction(clip);R.run.play();R.runRate=/run/i.test(clip.name)?.85:1.1}
-  R.ok=true},undefined,e=>{console.error('Avatar 3D introuvable : '+url,e);R.fail=true});
+  const vic=gl.animations.find(c=>/victory/i.test(c.name));if(vic){R.mixerV=new THREE.AnimationMixer(root);R.vic=R.mixerV.clipAction(vic);R.vic.play()}
+  R.ph=0;R.ok=true},undefined,e=>{console.error('Avatar 3D introuvable : '+url,e);R.fail=true});
  return R}
 /* ---------- outils de pose (cinématique inverse) ---------- */
 const _q=new Q(),_p=new Q();
@@ -530,9 +711,8 @@ function ik2(a,m,e,target,pole){const A=wp(a),B=wp(m),C=wp(e),l1=A.distanceTo(B)
  const a1=(l1*l1-l2*l2+d*d)/(2*d),h=Math.sqrt(Math.max(0,l1*l1-a1*a1)),pv=pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));if(pv.lengthSq()<1e-6)pv.set(0,0,1);pv.normalize();
  aim(a,m,A.clone().addScaledVector(dir,a1).addScaledVector(pv,h));aim(m,e,A.clone().addScaledVector(dir,d))}
 const lerpV=(a,b,t)=>a.clone().lerp(b,t);
-/* palm = point de prise dans la main (un peu au-delà du poignet) */
-/* main : orienter le poignet (doigts = dir, paume = n), en tournant d’abord l’avant-bras (pronation/supination) */
 function basisQ(d,n){const z=new V().crossVectors(d,n);return new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(d,n,z))}
+/* main : orienter le poignet (doigts = dir, paume = n), en tournant d’abord l’avant-bras (pronation/supination) */
 function orientHand(R,i,dW,nW){const h=R.b['h'+i],fa=R.b['fa'+i],hf=R.hf[i],ax=wp(h).sub(wp(fa)).normalize();
  const cur=hf.n.clone().applyQuaternion(h.getWorldQuaternion(new Q())),a=cur.clone().addScaledVector(ax,-cur.dot(ax)),b=nW.clone().addScaledVector(ax,-nW.dot(ax));
  if(a.lengthSq()>1e-6&&b.lengthSq()>1e-6){a.normalize();b.normalize();let ang=Math.acos(Math.max(-1,Math.min(1,a.dot(b))));if(new V().crossVectors(a,b).dot(ax)<0)ang=-ang;rotW(fa,new Q().setFromAxisAngle(ax,ang*.85))}
@@ -540,40 +720,93 @@ function orientHand(R,i,dW,nW){const h=R.b['h'+i],fa=R.b['fa'+i],hf=R.hf[i],ax=w
 /* point de prise : dans la paume, un peu devant elle */
 function grip(R,i){const h=R.b['h'+i],q=h.getWorldQuaternion(new Q()),hf=R.hf[i];return wp(h).addScaledVector(hf.d.clone().applyQuaternion(q),hf.len*.5).addScaledVector(hf.n.clone().applyQuaternion(q),.03)}
 function frame(d,n){d=d.clone().normalize();n=n.clone().addScaledVector(d,-n.dot(d)).normalize();return[d,n]}
-/* o : drop (descente du bassin, m), back (recul, m), lean (bascule du buste, rad), spine, widen, hands(R,shoulders)->[cible G,cible D,pôle G,pôle D], shake */
-function pose(R,o){for(const[b,q,p]of R.rest){b.quaternion.copy(q);b.position.copy(p)}R.root.updateMatrixWorld(true);const b=R.b;
+/* doigts refermés autour de la barre (a = 0 ouverts → 1 fermés) */
+function curl(R,i,a,dW,nW){if(a<=.01||!R.fing[i].length)return;const ax=new V().crossVectors(dW,nW).normalize();
+ for(const[f,c]of R.fing[i]){const ang=f==='Thumb'?[.2,.35,.35]:[1.2,1.5,1];c.forEach((bn,k)=>rotW(bn,new Q().setFromAxisAngle(ax,ang[k]*a)))}}
+function resetRest(R){for(const[b,q,p]of R.rest){b.quaternion.copy(q);b.position.copy(p)}R.root.updateMatrixWorld(true)}
+/* corps : o = {drop, back, lean, spine, widen, sumo, feet:[[dx,dy,dz,pitch] gauche, droite]} */
+function poseBody(R,o){resetRest(R);const b=R.b;
  const hp=wp(b.hips);hp.y-=o.drop||0;hp.z-=o.back||0;b.hips.parent.worldToLocal(hp);b.hips.position.copy(hp);b.hips.updateMatrixWorld(true);
  if(o.lean)rotW(b.hips,new Q().setFromAxisAngle(AX,o.lean));if(o.spine)rotW(b.spine1,new Q().setFromAxisAngle(AX,o.spine));
- for(let i=0;i<2;i++){const t=R.ank[i].clone();t.x+=SIDE[i]*(o.widen||0);ik2(b['ul'+i],b['ll'+i],b['f'+i],t,new V(SIDE[i]*.28,0,1));setWQ(b['f'+i],R.footQ[i])}
- const sh=[wp(b.ua0),wp(b.ua1)],hd=o.hands(R,sh);
- for(let i=0;i<2;i++){ik2(b['ua'+i],b['fa'+i],b['h'+i],hd[i],hd[i+2]);if(hd.dir){const[dW,nW]=frame(hd.dir[i],hd.n[i]);orientHand(R,i,dW,nW);
-   for(let it=0;it<2;it++){const off=grip(R,i).sub(wp(b['h'+i]));ik2(b['ua'+i],b['fa'+i],b['h'+i],hd[i].clone().sub(off),hd[i+2]);orientHand(R,i,dW,nW)}}}
- b.head.getWorldQuaternion(_q);const up=_q.clone().slerp(R.headQ,.65);if(o.shake)up.premultiply(new Q().setFromAxisAngle(AY,o.shake));setWQ(b.head,up)}
+ for(let i=0;i<2;i++){const f=(o.feet&&o.feet[i])||[0,0,0,0],t=R.ank[i].clone();t.x+=SIDE[i]*((o.widen||0)+f[0]);t.y+=f[1];t.z+=f[2];
+  ik2(b['ul'+i],b['ll'+i],b['f'+i],t,new V(SIDE[i]*(.28+.9*(o.sumo||0)),0,1));
+  const fq=R.footQ[i].clone();if(f[3])fq.premultiply(new Q().setFromAxisAngle(AX,f[3]));if(o.sumo)fq.premultiply(new Q().setFromAxisAngle(AY,SIDE[i]*.45*o.sumo));setWQ(b['f'+i],fq)}}
+function steadyHead(R,shake){const b=R.b;b.head.getWorldQuaternion(_q);const up=_q.clone().slerp(R.headQ,.65);if(shake)up.premultiply(new Q().setFromAxisAngle(AY,shake));setWQ(b.head,up)}
 const rel=(s,x,y,z,lean)=>new V(x,y,z).applyAxisAngle(AX,lean||0).add(s);
-function idleHands(R,sh){return[0,1].map(i=>rel(sh[i],SIDE[i]*.05,-R.arm*.96,.03)).concat([new V(.3,0,-1),new V(-.3,0,-1)])}
-/* ---------- poses des mouvements à la barre ---------- */
-function poseThruster(R,G){const d=G.d||0,b=G.b||0,lean=.5*d,sp=-.12*d,tl=lean+sp;
- pose(R,{drop:d*.6*R.leg,back:d*.1,lean,spine:sp,widen:.05,shake:G.shakeA,hands:(R,sh)=>{const out=[],pl=[],dirs=[],ns=[];for(let i=0;i<2;i++){const s=SIDE[i],
-  hang=rel(sh[i],s*.05,-R.arm*.95-.07,.13,tl*.5),rack=rel(sh[i],s*.02,.05,.10,tl),over=new V(sh[i].x+s*.13,sh[i].y+R.arm*.97+.06,sh[i].z-.03),
-  ph=new V(s*.5,0,-1),pr=new V(s*.2,-1,1),po=new V(s,0,-.15);
-  out.push(b<=1?lerpV(hang,rack,b):lerpV(rack,over,b-1));pl.push((b<=1?lerpV(ph,pr,b):lerpV(pr,po,b-1)).normalize());
-  const dh=new V(0,-1,.05),nh=new V(0,0,-1),dr=new V(s*.1,.35,-1).applyAxisAngle(AX,tl),nr=new V(0,1,.35).applyAxisAngle(AX,tl),dov=new V(s*.05,.75,-.65),nov=new V(0,.65,.75);
-  dirs.push(b<=1?lerpV(dh,dr,b):lerpV(dr,dov,b-1));ns.push(b<=1?lerpV(nh,nr,b):lerpV(nr,nov,b-1))}const r=out.concat(pl);r.dir=dirs;r.n=ns;return r}});
- bar.position.copy(grip(R,0).add(grip(R,1)).multiplyScalar(.5));bar.visible=true}
-function poseDeadlift(R,G){const d=G.d||0,lean=1.15*d,sp=-.06*d,tl=lean+sp,barZ=R.ank[0].z+.07,floorY=.225,
- standY=R.sh.y-R.arm*.96-.08,handY=L(standY,floorY,d),hipY=handY+.08+R.arm*.97-R.torso*Math.cos(tl),drop=Math.max(0,R.hip.y-hipY),hipZ=barZ+.03-R.torso*Math.sin(tl),back=Math.max(0,R.hip.z-hipZ);
- pose(R,{drop,back,lean,spine:sp,widen:.02,shake:G.shakeA,hands:(R,sh)=>{const r=[0,1].map(i=>new V(sh[i].x+SIDE[i]*.09,handY,L(sh[i].z+.08,barZ,Math.min(1,d*1.5)))).concat([new V(.5,0,-1),new V(-.5,0,-1)]);r.dir=[new V(0,-1,0),new V(0,-1,0)];r.n=[new V(0,0,-1),new V(0,0,-1)];return r}});
- if((G.g||0)>=.99&&G.stage!==0)bar.position.copy(grip(R,0).add(grip(R,1)).multiplyScalar(.5));else bar.position.set(0,floorY,barZ);bar.visible=true}
-const L=(a,b,t)=>a+(b-a)*t;
-const CLOSE={thruster:poseThruster,deadlift:poseDeadlift};
+function idleHands(R,sh){return[0,1].map(i=>rel(sh[i],SIDE[i]*.05,-R.arm*.96,.03))}
+/* ---------- images clés → corps ---------- */
+function bodyOf(R,K){const o={drop:0,back:0,lean:0,spine:0,widen:K.wide||0,sumo:K.sumo||0,handY:0,barZ:Math.max(R.ank[0].z+.07,R.floorZ!=null?R.floorZ:-9)},rise=K.rise||0,split=K.split||0;
+ if(K.t==='pull'){const h=K.h,gx=K.gx||.05,armV=Math.sqrt(Math.max(.01,(R.arm*.97)**2-gx*gx)),floorY=PLATE_R,
+   standY=R.sh.y-armV-.08+(K.hy||0)+rise*.07,handY=L(floorY,standY,h),lean=.98*(1-h)*(K.up||1)+(K.lb||0),sp=-.06*(1-h),tl=lean+sp,
+   hipY=handY+.08+armV-R.torso*Math.cos(tl),hipZ=o.barZ+.03-R.torso*Math.sin(tl);
+  o.drop=R.hip.y+rise*.07-hipY;o.back=Math.max(0,R.hip.z-hipZ);o.lean=lean;o.spine=sp;o.handY=handY}
+ else{const sq=K.sq||0;o.drop=sq*.6*R.leg-rise*.07+split*.17*R.leg;o.back=sq*.1;o.lean=sq*(K.ln!=null?K.ln:.5)+(K.lean||0);o.spine=-.12*sq}
+ o.feet=[[0,rise*.07+split*0,split*.3,rise*.6],[0,rise*.07+split*.07,-split*.42,rise*.6+split*.85]];
+ return o}
+function mixBody(a,b,t){const o={};for(const k in a)o[k]=k==='feet'?a.feet.map((f,i)=>f.map((v,j)=>L(v,b.feet[i][j],t))):L(a[k],b[k],t);return o}
+/* ---------- images clés → mains : position de prise, pôle du coude, direction des doigts, normale de la paume ---------- */
+const RACK0={p:[0,.08,.07],pl:[.3,.2,1],d:[0,.2,-1],n:[0,1,.2]}; /* rack avant : barre sur les deltoïdes, coudes devant */
+function handsOf(R,K,sh,bK,tl){const P=[],PL=[],D=[],N=[];
+ for(let i=0;i<2;i++){const s=SIDE[i];let p,pl,d,n;
+  switch(K.bar){
+   case'hang':p=new V(sh[i].x+s*(K.gx||0),bK.handY,bK.barZ);pl=new V(s*.5,0,-1);d=new V(0,-1,.05);n=new V(0,0,-1);break;
+   case'rack':{const Rk=window.RACK||RACK0;p=rel(sh[i],s*Rk.p[0],Rk.p[1],Rk.p[2],tl);pl=new V(s*Rk.pl[0],Rk.pl[1],Rk.pl[2]).applyAxisAngle(AX,tl);d=new V(s*Rk.d[0],Rk.d[1],Rk.d[2]).applyAxisAngle(AX,tl);n=new V(0,Rk.n[1],Rk.n[2]).applyAxisAngle(AX,tl);break}
+   case'over':{const gw=K.gw||.13,fr=K.ov||1,up=Math.sqrt(Math.max(.04,(R.arm*.98)**2-gw*gw));p=new V(sh[i].x+s*gw,sh[i].y+(up+.05)*fr,L(sh[i].z+.12,R.ank[0].z+.03,fr));pl=new V(s,0,-.15);d=new V(s*.05,.75,-.65);n=new V(0,.65,.75);break}
+   case'back':p=new V(sh[i].x+s*.17,sh[i].y+.05,sh[i].z-.10);pl=new V(s*.4,-1,-.5);d=new V(0,.6,-.8);n=new V(0,.8,.6);break;
+   case'chin':{const gw=K.gw!=null?K.gw:-.02;p=new V(sh[i].x+s*gw,sh[i].y-.04,sh[i].z+.14);pl=new V(s,.15,-.15);d=new V(0,-1,.15);n=new V(0,-.15,-1);break}
+   default:p=rel(sh[i],s*.05,-R.arm*.96,.03);pl=new V(s*.3,0,-1);d=new V(0,-1,0);n=new V(-s,0,0)}
+  P.push(p);PL.push(pl.normalize());D.push(d);N.push(n)}
+ return{P,PL,D,N}}
+/* ---------- anti-collision : repousse la barre hors du corps (devant, ou derrière pour la barre sur le dos) ---------- */
+function armPts(R){const A=R.apts||(R.apts=R.sampArm.map(()=>new V()));for(let k=0;k<R.sampArm.length;k++){const[m,i]=R.sampArm[k],v=A[k];m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld)}return A}
+function bodyPts(R){R.root.updateMatrixWorld(true);for(let k=0;k<R.samp.length;k++){const[m,i]=R.samp[k],v=R.pts[k];m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld)}return R.pts}
+const CLEAR=BAR_R+.014;
+function barClear(R,c,side,pts){let lim=side>0?-1e9:1e9;for(const p of pts||R.pts){if(Math.abs(p.x-c.x)>.68)continue;const dy=p.y-c.y;if(dy>CLEAR||dy<-CLEAR)continue;const e=Math.sqrt(CLEAR*CLEAR-dy*dy);if(side>0)lim=Math.max(lim,p.z+e);else lim=Math.min(lim,p.z-e)}
+ return side>0?Math.max(0,lim-c.z):Math.min(0,lim-c.z)}
+/* mesure de pénétration (tests) : profondeur max d’un sommet du corps dans le cylindre de la barre */
+function barPen(R,c){let m=0;for(const p of R.pts){if(Math.abs(p.x-c.x)>.66)continue;const d=Math.hypot(p.y-c.y,p.z-c.z);if(d<BAR_R)m=Math.max(m,BAR_R-d)}return m}
+/* ---------- pose complète d’un mouvement à la barre ---------- */
+const KF=()=>window.BB_KF||{};
+/* position de la barre posée au sol : juste devant les tibias de la position de départ la plus exigeante (calculée une fois) */
+function floorZ(R){if(R.floorZ!=null)return;R.floorZ=-9;let z=-9;for(const k of['floor','floorW','floorS']){poseBB(R,{kA:k,kB:k,t:1});z=Math.max(z,bar.position.z)}R.floorZ=z+.012}
+function poseBB(R,G){floorZ(R);const kf=KF(),A=kf[G.kA]||kf.stand,B=kf[G.kB]||A,t=cl(G.t==null?1:G.t,0,1);
+ const bA=bodyOf(R,A),bB=bodyOf(R,B),o=mixBody(bA,bB,t);
+ poseBody(R,o);
+ const b=R.b,sh=[wp(b.ua0),wp(b.ua1)],tl=o.lean+o.spine,hA=handsOf(R,A,sh,bA,tl),hB=handsOf(R,B,sh,bB,tl);
+ const P=[0,1].map(i=>lerpV(hA.P[i],hB.P[i],t)),PL=[0,1].map(i=>lerpV(hA.PL[i],hB.PL[i],t).normalize()),D=[0,1].map(i=>lerpV(hA.D[i],hB.D[i],t)),N=[0,1].map(i=>lerpV(hA.N[i],hB.N[i],t));
+ const gA=A.bar&&A.bar!=='none'?1:0,gB=B.bar&&B.bar!=='none'?1:0,hold=(gA&&gB)||(t>.999&&gB)||(t<.001&&gA),gripA=L(gA,gB,t);
+ bodyPts(R);
+ if(hold){const side=(t<.5?A:B).bar==='back'?-1:1,c=P[0].clone().add(P[1]).multiplyScalar(.5),dz=barClear(R,c,side);if(dz){P[0].z+=dz;P[1].z+=dz}}
+ armsBB(R,P,PL,D,N,gripA);
+ /* la barre ne traverse pas non plus le haut des bras (rotation des coudes à la réception) */
+ if(hold&&R.sampArm.length)for(let it=0;it<2;it++){const side=(t<.5?A:B).bar==='back'?-1:1,c=grip(R,0).add(grip(R,1)).multiplyScalar(.5),dz=barClear(R,c,side,armPts(R));if(!dz)break;P[0].z+=dz;P[1].z+=dz;armsBB(R,P,PL,D,N,gripA)}
+ /* tirage : si les mains n’atteignent pas la hauteur voulue (bras trop courts), on abaisse le bassin et on recommence */
+ if(hold&&(A.t==='pull'||B.t==='pull')){const want=(P[0].y+P[1].y)/2,got=(grip(R,0).y+grip(R,1).y)/2,err=got-want;
+  if(err>.004){o.drop+=err*1.05;poseBody(R,o);bodyPts(R);armsBB(R,P,PL,D,N,gripA)}}
+ steadyHead(R,G.shakeA);
+ if(hold){bar.position.copy(grip(R,0).add(grip(R,1)).multiplyScalar(.5));
+  /* garde-fou final : si les bras n’ont pas pu suivre, la barre reste hors du corps */
+  const side=(t<.5?A:B).bar==='back'?-1:1,dz=barClear(R,bar.position,side);if(dz)bar.position.z+=dz}
+ else{bar.position.set(0,PLATE_R,o.barZ||R.ank[0].z+.07);const dz=barClear(R,bar.position,1);if(dz)bar.position.z+=dz}
+ bar.rotation.set(0,0,0);bar.visible=true;
+ if(window.WOD_TEST)window.WOD_TEST.pen=Math.max(window.WOD_TEST.pen||0,barPen(R,bar.position))}
+function armsBB(R,P,PL,D,N,gripA){const b=R.b;
+ for(let i=0;i<2;i++){ik2(b['ua'+i],b['fa'+i],b['h'+i],P[i],PL[i]);const[dW,nW]=frame(D[i],N[i]);orientHand(R,i,dW,nW);
+  if(gripA>.01)for(let it=0;it<2;it++){const off=grip(R,i).sub(wp(b['h'+i]));ik2(b['ua'+i],b['fa'+i],b['h'+i],P[i].clone().sub(off).lerp(P[i],1-gripA),PL[i]);orientHand(R,i,dW,nW)}
+  curl(R,i,gripA,dW,nW)}}
+/* ---------- course procédurale (avatar sans clip de course) ---------- */
+function runPose(R,ph){poseBody(R,{drop:-.015-.035*Math.abs(Math.sin(ph)),lean:.14});const b=R.b,sh=[wp(b.ua0),wp(b.ua1)];
+ for(let i=0;i<2;i++){const s=Math.sin(ph+(i?Math.PI:0));
+  rotW(b['ul'+i],new Q().setFromAxisAngle(AX,-.62*s-.1));rotW(b['ll'+i],new Q().setFromAxisAngle(AX,.35+.95*Math.max(0,-s)));
+  ik2(b['ua'+i],b['fa'+i],b['h'+i],idleHands(R,sh)[i],new V(SIDE[i]*.3,0,-1));rotW(b['ua'+i],new Q().setFromAxisAngle(AX,.55*s));rotW(b['fa'+i],new Q().setFromAxisAngle(AX,-1.15))}
+ steadyHead(R,0)}
 /* ---------- boucle ---------- */
 let size=[1,1];function resize(){const w=canvas.clientWidth||300,h=canvas.clientHeight||600;size=[w,h];renderer.setSize(w,h,false);topCamera.left=-w/2;topCamera.right=w/2;topCamera.top=h/2;topCamera.bottom=-h/2;topCamera.updateProjectionMatrix();closeCamera.aspect=w/h;closeCamera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(canvas);resize();
 const ray=new THREE.Raycaster(),ground=new THREE.Plane(new V(0,1,0),0);
-let cur=null;
 window.WOD3D={ready:false,error:false,
- handles(id){return !!(this.ready&&CLOSE[id])},
- update(dt){const G=window.WOD_GAME_STATE||{},st=document.getElementById('app').dataset.s,game=st==='move'||st==='zoom'||st==='exec';
+ handles(id){return !!(this.ready&&window.BB_MOVES&&window.BB_MOVES[id])},
+ update(dt){const G=window.WOD_GAME_STATE||{},st=document.getElementById('app').dataset.s,win=st==='end'&&G.win&&(G.cam||0)>.5,game=st==='move'||st==='zoom'||st==='exec'||win;
   const R=load(!!G.fem);this.ready=!!R.ok;this.error=!!R.fail;
   for(const k in MODELS)if(MODELS[k].root)MODELS[k].root.visible=MODELS[k]===R;
   if(!game||!R.ok){canvas.style.display='none';return}canvas.style.display='block';
@@ -581,19 +814,27 @@ window.WOD3D={ready:false,error:false,
   if(t<.5){ /* vue du dessus */
    canvas.style.opacity=String(Math.max(0,1-2*t));bar.visible=false;
    holder.position.set(0,0,0);holder.rotation.set(0,0,0);holder.scale.setScalar(1);holder.updateMatrixWorld(true);
-   if(G.moving&&R.mixer){for(const[b,q,p]of R.rest){b.quaternion.copy(q);b.position.copy(p)}R.run.timeScale=R.runRate;R.mixer.update(dt)}else pose(R,{hands:idleHands});
+   if(G.moving){if(R.mixer){resetRest(R);R.run.timeScale=R.runRate;R.mixer.update(dt)}else{R.ph+=dt*10.5;runPose(R,R.ph)}}else{poseBody(R,{});const sh=[wp(R.b.ua0),wp(R.b.ua1)],hd=idleHands(R,sh);for(let i=0;i<2;i++)ik2(R.b['ua'+i],R.b['fa'+i],R.b['h'+i],hd[i],new V(SIDE[i]*.3,0,-1));steadyHead(R,0)}
    const z=1+1.2*t,k=G.S*z/(1.78*Math.cos(AL));
    ray.setFromCamera(new THREE.Vector2(G.fx/w*2-1,-(G.fy/h*2-1)),topCamera);const hit=new V();ray.ray.intersectPlane(ground,hit);
    holder.position.copy(hit);holder.rotation.set(0,Math.PI-(G.face||0),0);holder.scale.setScalar(k);shadow.visible=true;
    renderer.render(scene,topCamera)}
-  else{ /* vue rapprochée à la barre */
-   const f=CLOSE[G.move];if(!f){canvas.style.display='none';return}
+  else{ /* vue rapprochée */
+   if(!win&&!(window.BB_MOVES&&window.BB_MOVES[G.move])){canvas.style.display='none';return}
    canvas.style.opacity=String(Math.min(1,2*t-1));holder.position.set(0,0,0);holder.rotation.set(0,0,0);holder.scale.setScalar(1);holder.updateMatrixWorld(true);
-   G.shakeA=Math.sin((G.time||0)*32)*.45*Math.max(0,G.shake||0);f(R,G);
+   if(win){resetRest(R);if(R.mixerV)R.mixerV.update(dt);bar.position.set(0,PLATE_R,R.ank[0].z+.32);bar.rotation.set(0,0,0);bar.visible=true}
+   else{G.shakeA=Math.sin((G.time||0)*32)*.45*Math.max(0,G.shake||0);poseBB(R,G)}
    const asp=w/h,vh=Math.max(3.1,1.85/asp),dist=vh/2/Math.tan(15*Math.PI/180),cy=.3*vh;
    closeCamera.position.set(0,cy,dist);closeCamera.lookAt(0,cy,0);
    const zz=L(1.35,1,t);closeCamera.zoom=zz;closeCamera.updateProjectionMatrix();
-   renderer.render(scene,closeCamera)}}};
+   renderer.render(scene,closeCamera)}},
+ /* tests : pose une image clé (ou une transition) et renvoie la pénétration max de la barre dans le corps */
+ probe(fem,kA,kB,t,yaw,zoom,fy){yaw=yaw||0;const R=load(!!fem);if(!R.ok)return null;for(const k in MODELS)if(MODELS[k].root)MODELS[k].root.visible=MODELS[k]===R;holder.position.set(0,0,0);holder.rotation.set(0,0,0);holder.scale.setScalar(1);holder.updateMatrixWorld(true);
+  window.WOD_TEST=window.WOD_TEST||{};window.WOD_TEST.pen=0;poseBB(R,{kA,kB,t});bodyPts(R);
+  /* membres (hors avant-bras et mains) traversés par la barre : distance des segments d’os à l’axe de la barre */
+  canvas.style.display='block';canvas.style.opacity='1';const w=size[0],h=size[1],asp=w/h,vh=Math.max(3.1,1.85/asp),dist=vh/2/Math.tan(15*Math.PI/180),cy=.3*vh;const cY=fy!=null?fy:cy;closeCamera.position.set(Math.sin(yaw)*dist,cY,Math.cos(yaw)*dist);closeCamera.lookAt(0,cY,0);closeCamera.zoom=zoom||1;closeCamera.updateProjectionMatrix();renderer.render(scene,closeCamera);
+  let armPen=0;const v=new V(),c=bar.position;for(const[m,i]of R.sampArm){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);if(Math.abs(v.x-c.x)>.66)continue;const d=Math.hypot(v.y-c.y,v.z-c.z);if(d<BAR_R)armPen=Math.max(armPen,BAR_R-d)}
+  return{pen:barPen(R,bar.position),arm:armPen,bar:bar.position.toArray().map(v=>+v.toFixed(3))}}};
 load(!!(window.WOD_GAME_STATE&&window.WOD_GAME_STATE.fem));
 </script>
 </body></html>
